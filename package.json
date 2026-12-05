@@ -1,7 +1,7 @@
 {
   "name": "@effigy-analytics/morass",
-  "version": "0.9.0",
-  "description": "Composable React UI primitives for durable product interfaces.",
+  "version": "0.10.0",
+  "description": "Composable React UI primitives and WCAG-verified Design Families for durable product interfaces.",
   "type": "module",
   "license": "MIT",
   "author": "Effigy Analytics",
@@ -18,11 +18,12 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
+    "docs/design-families.md",
     "docs/migrations/0.7.md",
     "docs/migrations/0.8.md",
     "docs/migrations/0.9.md",
+    "docs/migrations/0.10.md",
     "docs/public-contract.md",
-    "docs/studio-workbench.md",
     "README.md"
   ],
   "exports": {

@@ -102,11 +102,12 @@ try {
     "LICENSE",
     "README.md",
     "package.json",
+    "docs/design-families.md",
     "docs/migrations/0.7.md",
     "docs/migrations/0.8.md",
     "docs/migrations/0.9.md",
+    "docs/migrations/0.10.md",
     "docs/public-contract.md",
-    "docs/studio-workbench.md",
     "dist/index.d.ts",
     "dist/morass.cjs",
     "dist/morass.js",
@@ -125,10 +126,13 @@ try {
     `
       import { createElement } from "react";
       import { renderToStaticMarkup } from "react-dom/server";
-      import { Button, themes, validateTheme } from "@effigy-analytics/morass";
+      import { Button, FAMILY_NAMES, families, themes, validateTheme } from "@effigy-analytics/morass";
       import { formatRelativeDue } from "@effigy-analytics/morass/reminders";
       const html = renderToStaticMarkup(createElement(Button, null, "Ready"));
       if (!html.includes("Ready") || !validateTheme(themes.light).ok) process.exit(1);
+      for (const name of FAMILY_NAMES) {
+        if (!validateTheme(families[name].light).ok || !validateTheme(families[name].dark).ok) process.exit(1);
+      }
       if (typeof formatRelativeDue !== "function") process.exit(1);
       if (!import.meta.resolve("@effigy-analytics/morass/styles.css").startsWith("file:")) process.exit(1);
     `,
@@ -136,7 +140,7 @@ try {
 
   await writeFile(
     join(consumerRoot, "smoke.tsx"),
-    `import { Button, Modal, Tabs, TextField, themes, validateTheme } from "@effigy-analytics/morass";
+    `import { Button, ChoiceCard, ChoiceGroup, CopyField, Modal, Notice, ProgressBar, SeamCell, SeamGrid, Tabs, TextField, TextareaField, ThemeToggle, families, themes, validateTheme } from "@effigy-analytics/morass";
 import { formatRelativeDue } from "@effigy-analytics/morass/reminders";
 
 const change = (_value: "all" | "open") => {};
@@ -144,13 +148,20 @@ export const consumer = (
   <>
     <Button>Ready</Button>
     <TextField label="Name" helpText="Required" />
+    <TextareaField label="Notes" />
+    <CopyField label="Token" value="abc-123" />
+    <ChoiceGroup legend="Pick"><ChoiceCard label="Option A" name="p" /></ChoiceGroup>
+    <Notice tone="info" live="polite" title="Heads up">Body</Notice>
+    <ProgressBar label="Done" value={3} max={4} />
+    <SeamGrid flush><SeamCell tone="accent">A</SeamCell><SeamCell>B</SeamCell></SeamGrid>
+    <ThemeToggle defaultPreference="light" />
     <Tabs mode="selection" aria-label="Filters" tabs={[{ label: "All", value: "all" }]} value="all" onValueChange={change} />
     <Tabs mode="tabs" aria-label="Sections" tabs={[{ label: "Open", value: "open" }]} value="open" onValueChange={change}><p>Open items</p></Tabs>
     <Modal open={false} title="Confirm" onClose={() => {}}>Body</Modal>
   </>
 );
 export const due: string = formatRelativeDue(2);
-export const valid: boolean = validateTheme(themes.light).ok;
+export const valid: boolean = validateTheme(themes.light).ok && validateTheme(families.playbill.dark).ok;
 `,
   );
   await writeFile(
