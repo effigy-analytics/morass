@@ -33,8 +33,8 @@ import "@effigy-analytics/morass/styles.css";
 - **Content & feedback:** `Card`, `Notice`, `EmptyState`, `NotFound`, `Skeleton`
 - **Actions:** `Button`, `ButtonLink` (with router `render` delegation)
 - **Forms:** `TextField`, `TextareaField`, `SelectField`, `ChoiceGroup`, `ChoiceCard`, `CopyField`
-- **Data & navigation:** `StatusPill`, `Metric` (stacked or `inline` leader-line), `ProgressSteps`, `ProgressBar`, `Tabs` (`mode="tabs"` or `mode="selection"`), `ThemeToggle`, `Modal`
-- **Subpath:** `@effigy-analytics/morass/reminders` (`DueState`, `getDueStateTone`, `formatRelativeDue`)
+- **Data & navigation:** `StatusPill`, `Metric` (stacked or `inline` leader-line), `ProgressSteps`, `ProgressBar`, `FocusSprint`, `Tabs` (`mode="tabs"` or `mode="selection"`), `ThemeToggle`, `Modal`
+- **Subpaths:** `@effigy-analytics/morass/reminders` (`DueState`, `getDueStateTone`, `formatRelativeDue`) and `@effigy-analytics/morass/focus` (pure focus-session, browser-presence, and TumbleTime deep-link helpers)
 
 ## Design Families & Color Modes
 
