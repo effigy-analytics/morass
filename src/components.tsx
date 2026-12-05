@@ -2,6 +2,8 @@ import { useEffect, useId, useInsertionEffect, useRef, useState } from "react";
 import type {
   AnchorHTMLAttributes,
   ButtonHTMLAttributes,
+  CSSProperties,
+  FieldsetHTMLAttributes,
   HTMLAttributes,
   InputHTMLAttributes,
   KeyboardEvent as ReactKeyboardEvent,
@@ -9,11 +11,14 @@ import type {
   ReactElement,
   ReactNode,
   SelectHTMLAttributes,
+  TextareaHTMLAttributes,
 } from "react";
 import { cx, toneClass, type Tone } from "./utils.js";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+export type HeadingTag = "h1" | "h2" | "h3" | "h4";
 
 function mergeAriaIds(
   ...values: Array<string | undefined>
@@ -51,8 +56,15 @@ export function Button({
   );
 }
 
+export type ButtonLinkRenderProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
+  children: ReactNode;
+  className: string;
+};
+
 export interface ButtonLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
   icon?: ReactNode;
+  /** Optional custom link renderer for client-side routers (e.g. React Router Link). */
+  render?: (props: ButtonLinkRenderProps) => ReactElement;
   variant?: ButtonVariant;
 }
 
@@ -60,16 +72,28 @@ export function ButtonLink({
   children,
   className,
   icon,
+  render,
   variant = "secondary",
   ...props
 }: ButtonLinkProps): ReactElement {
-  return (
-    <a className={cx("m-button", `m-button--${variant}`, className)} {...props}>
+  const mergedClassName = cx("m-button", `m-button--${variant}`, className);
+  const content = (
+    <>
       {icon ? <span className="m-button__icon">{icon}</span> : null}
       {children ? <span className="m-button__label">{children}</span> : null}
+    </>
+  );
+  if (render) {
+    return render({ ...props, children: content, className: mergedClassName });
+  }
+  return (
+    <a className={mergedClassName} {...props}>
+      {content}
     </a>
   );
 }
+
+export type SurfaceTone = "default" | "accent" | "well";
 
 export interface CardProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
   actions?: ReactNode;
@@ -80,6 +104,10 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
   /** Descriptive text shown under the title. */
   subtitle?: ReactNode;
   title?: ReactNode;
+  /** Semantic heading element for `title`. Defaults to `"h2"`. */
+  titleAs?: HeadingTag;
+  /** Surface elevation/accent treatment. Defaults to `"default"`. */
+  tone?: SurfaceTone;
 }
 
 export function Card({
@@ -91,15 +119,26 @@ export function Card({
   noPadding,
   subtitle,
   title,
+  titleAs: TitleTag = "h2",
+  tone = "default",
   ...props
 }: CardProps): ReactElement {
   return (
-    <section className={cx("m-card", className)} {...props}>
+    <section
+      className={cx(
+        "m-card",
+        tone !== "default" && `m-card--${tone}`,
+        className,
+      )}
+      {...props}
+    >
       {eyebrow || title || subtitle || actions ? (
         <header className="m-card__header">
           <div>
             {eyebrow ? <p className="m-eyebrow">{eyebrow}</p> : null}
-            {title ? <h2 className="m-card__title">{title}</h2> : null}
+            {title ? (
+              <TitleTag className="m-card__title">{title}</TitleTag>
+            ) : null}
             {subtitle ? <p className="m-card__subtitle">{subtitle}</p> : null}
           </div>
           {actions ? <div className="m-card__actions">{actions}</div> : null}
@@ -115,97 +154,61 @@ export function Card({
   );
 }
 
-export interface FixtureProps extends HTMLAttributes<HTMLElement> {
-  /** Optional trim content positioned above the inset surface. */
-  trim?: ReactNode;
+export interface SeamGridProps extends HTMLAttributes<HTMLDivElement> {
+  /** Desktop column count. Defaults to 2. Collapses to 1 column at <=820px. */
+  columns?: number;
+  /** Join cells edge-to-edge along shared 1px hairlines inside a single frame. */
+  flush?: boolean;
 }
 
 /**
- * A structural material frame around consumer-owned content. Fixture provides
- * the physical edge and inset surface without choosing the content semantics
- * inside it.
+ * Architectural layout grid that respects the active Design Family's seam spacing
+ * (joined seams in `carpenter`, spaced panels in `mineral`/`playbill`/`neo`, or
+ * explicitly joined via `flush`).
  */
-export function Fixture({
+export function SeamGrid({
   children,
   className,
-  trim,
+  columns,
+  flush = false,
+  style,
   ...props
-}: FixtureProps): ReactElement {
+}: SeamGridProps): ReactElement {
+  const mergedStyle: CSSProperties | undefined =
+    columns !== undefined
+      ? ({ ...style, "--m-seam-columns": String(columns) } as CSSProperties)
+      : style;
   return (
-    <section className={cx("m-fixture", className)} {...props}>
-      {trim ? <div className="m-fixture__trim">{trim}</div> : null}
-      <div className="m-fixture__surface">{children}</div>
-    </section>
-  );
-}
-
-export type PlaqueProps = HTMLAttributes<HTMLDivElement>;
-
-/** Compact engraved labeling for a Fixture, section, or durable status. */
-export function Plaque({
-  children,
-  className,
-  ...props
-}: PlaqueProps): ReactElement {
-  return (
-    <div className={cx("m-plaque", className)} {...props}>
+    <div
+      className={cx("m-seam-grid", flush && "m-seam-grid--flush", className)}
+      style={mergedStyle}
+      {...props}
+    >
       {children}
     </div>
   );
 }
 
-export type MedallionFinish = "bronze" | "gold" | "silver";
-export type MedallionSize = "xs" | "sm" | "md" | "lg";
-
-export interface MedallionProps extends HTMLAttributes<HTMLSpanElement> {
-  /** Material finish. Gold is the default ceremony treatment. */
-  finish?: MedallionFinish;
-  /** Preset diameter; consumers may override `--m-medallion-size`. */
-  size?: MedallionSize;
+export interface SeamCellProps extends HTMLAttributes<HTMLDivElement> {
+  tone?: SurfaceTone;
 }
 
-/**
- * A compact struck-metal marker for ranks, milestones, and ceremony identity.
- * Consumers own its short visible content and accessible label.
- */
-export function Medallion({
+export function SeamCell({
   children,
   className,
-  finish = "gold",
-  size = "md",
+  tone = "default",
   ...props
-}: MedallionProps): ReactElement {
+}: SeamCellProps): ReactElement {
   return (
-    <span
+    <div
       className={cx(
-        "m-medallion",
-        `m-medallion--${finish}`,
-        `m-medallion--${size}`,
+        "m-seam-cell",
+        tone !== "default" && `m-seam-cell--${tone}`,
         className,
       )}
       {...props}
     >
-      <span className="m-medallion__face">{children}</span>
-    </span>
-  );
-}
-
-export interface RailProps extends HTMLAttributes<HTMLDivElement> {
-  label?: ReactNode;
-}
-
-/**
- * A joined material divider. Pass a semantic heading through `label` when the
- * divider introduces content; unlabeled rails are hidden from assistive tech.
- */
-export function Rail({ className, label, ...props }: RailProps): ReactElement {
-  return (
-    <div
-      aria-hidden={label ? props["aria-hidden"] : true}
-      className={cx("m-rail", className)}
-      {...props}
-    >
-      {label ? <div className="m-rail__label">{label}</div> : null}
+      {children}
     </div>
   );
 }
@@ -215,26 +218,44 @@ export interface AppFrameProps {
   header?: ReactNode;
   /** Optional consumer class for a full-width header content wrapper. */
   headerInnerClassName?: string;
+  /** Optional maximum width (e.g. `"72rem"` or `"1080px"`) for centered main/header content. */
+  maxWidth?: string;
   nav?: ReactNode;
-  /** Accessible name for the responsive navigation landmark. */
-  navLabel?: string;
   /** Optional consumer class for the responsive navigation landmark. */
   navClassName?: string;
+  /** Accessible name for the responsive navigation landmark. */
+  navLabel?: string;
   sidebar?: ReactNode;
+  /** Collapse the desktop sidebar rail to compact icon width (`76px`). */
+  sidebarCollapsed?: boolean;
 }
 
 export function AppFrame({
   children,
   header,
   headerInnerClassName,
+  maxWidth,
   nav,
-  navLabel,
   navClassName,
+  navLabel,
   sidebar,
+  sidebarCollapsed = false,
 }: AppFrameProps): ReactElement {
+  const frameStyle: CSSProperties | undefined = maxWidth
+    ? ({ "--m-frame-max-width": maxWidth } as CSSProperties)
+    : undefined;
+  const wrapHeaderInner = Boolean(headerInnerClassName || maxWidth);
+
   return (
     <div
-      className={cx("m-app-frame", Boolean(sidebar) && "m-app-frame--sidebar")}
+      className={cx(
+        "m-app-frame",
+        Boolean(sidebar) && "m-app-frame--sidebar",
+        Boolean(sidebar) &&
+          sidebarCollapsed &&
+          "m-app-frame--sidebar-collapsed",
+      )}
+      style={frameStyle}
     >
       {sidebar ? (
         <aside className="m-app-frame__sidebar">{sidebar}</aside>
@@ -242,7 +263,7 @@ export function AppFrame({
       <div className="m-app-frame__main">
         {header ? (
           <header className="m-app-frame__header">
-            {headerInnerClassName ? (
+            {wrapHeaderInner ? (
               <div
                 className={cx(
                   "m-app-frame__header-inner",
@@ -256,7 +277,13 @@ export function AppFrame({
             )}
           </header>
         ) : null}
-        <main className="m-app-frame__content">{children}</main>
+        <main className="m-app-frame__content">
+          {maxWidth ? (
+            <div className="m-app-frame__content-inner">{children}</div>
+          ) : (
+            children
+          )}
+        </main>
         {nav ? (
           <nav
             aria-label={navLabel}
@@ -273,15 +300,17 @@ export function AppFrame({
 const HIDDEN_ENVIRONMENTS = new Set(["", "prod", "production"]);
 
 export interface ShellLayoutProps {
-  /** Header-right actions (e.g. a user menu). */
+  /** Header-right actions (e.g. ThemeToggle, user menu). */
   actions?: ReactNode;
   /** Brand / app name shown at the header start. */
   appName: ReactNode;
   children: ReactNode;
-  /** Environment name; shown as a felt pill unless prod/empty. */
+  /** Environment name; shown as a warning StatusPill unless prod/empty. */
   environment?: string;
   /** Optional consumer class for a full-width, alignable header inner. */
   headerInnerClassName?: string;
+  /** Optional maximum width for centered header and main content. */
+  maxWidth?: string;
   /** Compact primary navigation shown by AppFrame at responsive widths. */
   mobileNav?: ReactNode;
   /** Optional consumer class for the responsive navigation landmark. */
@@ -295,9 +324,8 @@ export interface ShellLayoutProps {
 }
 
 /**
- * Opinionated Effigy app shell: a materialist header (brand, environment
- * pill, nav, actions) over an AppFrame. This is how Effigy sites are
- * structured; apps supply their own router links via `nav`.
+ * Opinionated Effigy app shell: header (brand, environment pill, nav, actions)
+ * over an AppFrame. Apps supply their own router links via `nav`.
  */
 export function ShellLayout({
   actions,
@@ -305,6 +333,7 @@ export function ShellLayout({
   children,
   environment,
   headerInnerClassName,
+  maxWidth,
   mobileNav,
   mobileNavClassName,
   mobileNavLabel = "Primary",
@@ -317,9 +346,9 @@ export function ShellLayout({
     <>
       <span className="m-shell__brand">{appName}</span>
       {showEnvironment ? (
-        <span className="m-shell__env m-felt m-felt--butter m-stitch">
+        <StatusPill className="m-shell__env" tone="warning">
           {environment}
-        </span>
+        </StatusPill>
       ) : null}
       {nav ? (
         <nav className={cx("m-shell__nav", navClassName)}>{nav}</nav>
@@ -331,6 +360,7 @@ export function ShellLayout({
     <AppFrame
       header={header}
       headerInnerClassName={headerInnerClassName}
+      maxWidth={maxWidth}
       nav={mobileNav}
       navClassName={mobileNavClassName}
       navLabel={mobileNavLabel}
@@ -375,6 +405,8 @@ export interface PageHeaderProps extends Omit<
   breadcrumbs?: ReactNode;
   subtitle?: ReactNode;
   title: ReactNode;
+  /** Heading element for `title`. Defaults to `"h1"`. */
+  titleAs?: HeadingTag;
 }
 
 export function PageHeader({
@@ -383,6 +415,7 @@ export function PageHeader({
   className,
   subtitle,
   title,
+  titleAs: TitleTag = "h1",
   ...props
 }: PageHeaderProps): ReactElement {
   return (
@@ -391,7 +424,7 @@ export function PageHeader({
         {breadcrumbs ? (
           <div className="m-page-header__breadcrumbs">{breadcrumbs}</div>
         ) : null}
-        <h1 className="m-page-header__title">{title}</h1>
+        <TitleTag className="m-page-header__title">{title}</TitleTag>
         {subtitle ? (
           <p className="m-page-header__subtitle">{subtitle}</p>
         ) : null}
@@ -409,6 +442,8 @@ export interface EmptyStateProps extends Omit<
   description?: ReactNode;
   icon?: ReactNode;
   title: ReactNode;
+  /** Heading element for `title`. Defaults to `"h3"`. */
+  titleAs?: HeadingTag;
 }
 
 export function EmptyState({
@@ -417,12 +452,13 @@ export function EmptyState({
   description,
   icon,
   title,
+  titleAs: TitleTag = "h3",
   ...props
 }: EmptyStateProps): ReactElement {
   return (
-    <div className={cx("m-empty-state", "m-paper", className)} {...props}>
+    <div className={cx("m-empty-state", className)} {...props}>
       {icon ? <div className="m-empty-state__icon">{icon}</div> : null}
-      <h3 className="m-empty-state__title">{title}</h3>
+      <TitleTag className="m-empty-state__title">{title}</TitleTag>
       {description ? (
         <p className="m-empty-state__description">{description}</p>
       ) : null}
@@ -435,23 +471,41 @@ export interface NotFoundProps {
   action?: ReactNode;
   heading?: string;
   message?: string;
+  /** Optional custom link renderer for the default "/" home link. */
+  renderHomeLink?: (props: {
+    children: ReactNode;
+    className: string;
+    href: string;
+  }) => ReactElement;
 }
 
 export function NotFound({
   action,
   heading = "Page Not Found",
   message = "The page you're looking for doesn't exist or has been moved.",
+  renderHomeLink,
 }: NotFoundProps): ReactElement {
+  const defaultLinkProps = {
+    children: "Return home",
+    className: "m-not-found__home",
+    href: "/",
+  };
   return (
     <div className="m-not-found" role="status">
       <h1 className="m-not-found__heading">{heading}</h1>
       <p className="m-not-found__message">{message}</p>
       <div className="m-not-found__action">
-        {action ?? (
-          <a className="m-not-found__home" href="/">
-            Return home
-          </a>
-        )}
+        {action ??
+          (renderHomeLink ? (
+            renderHomeLink(defaultLinkProps)
+          ) : (
+            <a
+              className={defaultLinkProps.className}
+              href={defaultLinkProps.href}
+            >
+              {defaultLinkProps.children}
+            </a>
+          ))}
       </div>
     </div>
   );
@@ -515,6 +569,55 @@ export function TextField({
         )}
         aria-invalid={error ? true : props["aria-invalid"]}
         className={cx("m-input", props.className)}
+        id={controlId}
+      />
+      {helpText ? (
+        <span className="m-field__help" id={helpId}>
+          {helpText}
+        </span>
+      ) : null}
+      {error ? (
+        <span className="m-field__error" id={errorId}>
+          {error}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+export interface TextareaFieldProps
+  extends TextareaHTMLAttributes<HTMLTextAreaElement>, FieldProps {}
+
+export function TextareaField({
+  error,
+  helpText,
+  label,
+  labelProps,
+  ...props
+}: TextareaFieldProps): ReactElement {
+  const generatedId = useId();
+  const controlId = props.id ?? labelProps?.htmlFor ?? `m-field-${generatedId}`;
+  const helpId = helpText ? `${controlId}-help` : undefined;
+  const errorId = error ? `${controlId}-error` : undefined;
+
+  return (
+    <div className="m-field">
+      <label
+        {...labelProps}
+        className={cx("m-field__label", labelProps?.className)}
+        htmlFor={controlId}
+      >
+        {label}
+      </label>
+      <textarea
+        {...props}
+        aria-describedby={mergeAriaIds(
+          props["aria-describedby"],
+          helpId,
+          errorId,
+        )}
+        aria-invalid={error ? true : props["aria-invalid"]}
+        className={cx("m-input", "m-input--textarea", props.className)}
         id={controlId}
       />
       {helpText ? (
@@ -707,26 +810,190 @@ export function SelectField({
   );
 }
 
-export interface StatusPillProps {
+export interface ChoiceGroupProps extends FieldsetHTMLAttributes<HTMLFieldSetElement> {
+  error?: ReactNode;
+  helpText?: ReactNode;
+  legend: ReactNode;
+}
+
+export function ChoiceGroup({
+  children,
+  className,
+  error,
+  helpText,
+  legend,
+  ...props
+}: ChoiceGroupProps): ReactElement {
+  const generatedId = useId();
+  const groupId = props.id ?? `m-choice-group-${generatedId}`;
+  const helpId = helpText ? `${groupId}-help` : undefined;
+  const errorId = error ? `${groupId}-error` : undefined;
+
+  return (
+    <fieldset
+      {...props}
+      aria-describedby={mergeAriaIds(
+        props["aria-describedby"],
+        helpId,
+        errorId,
+      )}
+      aria-invalid={error ? true : props["aria-invalid"]}
+      className={cx("m-choice-group", className)}
+      id={groupId}
+    >
+      <legend className="m-choice-group__legend">{legend}</legend>
+      <div className="m-choice-group__items">{children}</div>
+      {helpText ? (
+        <span className="m-field__help" id={helpId}>
+          {helpText}
+        </span>
+      ) : null}
+      {error ? (
+        <span className="m-field__error" id={errorId}>
+          {error}
+        </span>
+      ) : null}
+    </fieldset>
+  );
+}
+
+export interface ChoiceCardProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "type"
+> {
+  badge?: ReactNode;
+  description?: ReactNode;
+  label: ReactNode;
+  type?: "radio" | "checkbox";
+}
+
+export function ChoiceCard({
+  badge,
+  className,
+  description,
+  label,
+  type = "radio",
+  ...props
+}: ChoiceCardProps): ReactElement {
+  const generatedId = useId();
+  const inputId = props.id ?? `m-choice-${generatedId}`;
+  const labelId = `${inputId}-label`;
+  const descId = description ? `${inputId}-desc` : undefined;
+
+  return (
+    <label
+      className={cx(
+        "m-choice-card",
+        Boolean(props.checked) && "m-choice-card--checked",
+        Boolean(props.disabled) && "m-choice-card--disabled",
+        className,
+      )}
+      htmlFor={inputId}
+    >
+      <input
+        {...props}
+        aria-describedby={mergeAriaIds(props["aria-describedby"], descId)}
+        aria-labelledby={props["aria-labelledby"] ?? labelId}
+        className="m-choice-card__control"
+        id={inputId}
+        type={type}
+      />
+      <span className="m-choice-card__content">
+        <span className="m-choice-card__label" id={labelId}>
+          {label}
+        </span>
+        {description ? (
+          <span className="m-choice-card__description" id={descId}>
+            {description}
+          </span>
+        ) : null}
+      </span>
+      {badge ? <span className="m-choice-card__badge">{badge}</span> : null}
+    </label>
+  );
+}
+
+export interface StatusPillProps extends HTMLAttributes<HTMLSpanElement> {
   children: ReactNode;
   tone?: Tone;
 }
 
 export function StatusPill({
   children,
+  className,
   tone = "neutral",
+  ...props
 }: StatusPillProps): ReactElement {
-  return <span className={toneClass("m-status-pill", tone)}>{children}</span>;
+  return (
+    <span
+      className={cx(toneClass("m-status-pill", tone), className)}
+      {...props}
+    >
+      {children}
+    </span>
+  );
 }
 
-export interface MetricProps {
+export type NoticeLive = "off" | "polite" | "assertive";
+
+export interface NoticeProps extends Omit<
+  HTMLAttributes<HTMLDivElement>,
+  "title"
+> {
+  actions?: ReactNode;
+  live?: NoticeLive;
+  title?: ReactNode;
+  tone?: Tone;
+}
+
+export function Notice({
+  actions,
+  children,
+  className,
+  live = "off",
+  role,
+  title,
+  tone = "neutral",
+  ...props
+}: NoticeProps): ReactElement {
+  const resolvedRole =
+    role ??
+    (live === "assertive" ? "alert" : live === "polite" ? "status" : undefined);
+
+  return (
+    <div
+      {...props}
+      className={cx(toneClass("m-notice", tone), className)}
+      role={resolvedRole}
+    >
+      <div className="m-notice__content">
+        {title ? <p className="m-notice__title">{title}</p> : null}
+        {children ? <div className="m-notice__body">{children}</div> : null}
+      </div>
+      {actions ? <div className="m-notice__actions">{actions}</div> : null}
+    </div>
+  );
+}
+
+export interface MetricProps extends HTMLAttributes<HTMLDivElement> {
+  /** Render horizontally with an optional family-driven dotted print leader line. */
+  inline?: boolean;
   label: ReactNode;
   value: ReactNode;
 }
 
-export function Metric({ label, value }: MetricProps): ReactElement {
+export function Metric({
+  className,
+  inline = false,
+  label,
+  value,
+  ...props
+}: MetricProps): ReactElement {
   return (
-    <div className="m-metric">
+    <div
+      className={cx("m-metric", inline && "m-metric--inline", className)}
+      {...props}
+    >
       <dt>{label}</dt>
       <dd>{value}</dd>
     </div>
@@ -735,6 +1002,7 @@ export function Metric({ label, value }: MetricProps): ReactElement {
 
 interface TabsBaseProps<TValue extends string> {
   "aria-label": string;
+  className?: string;
   onValueChange: (value: TValue) => void;
   tabs: Array<{ label: ReactNode; value: TValue }>;
   value: TValue;
@@ -757,6 +1025,7 @@ export type TabsProps<TValue extends string> = TabsBaseProps<TValue> &
 export function Tabs<TValue extends string>({
   "aria-label": ariaLabel,
   children,
+  className,
   mode,
   onValueChange,
   tabs,
@@ -800,7 +1069,7 @@ export function Tabs<TValue extends string>({
     <>
       <div
         aria-label={ariaLabel}
-        className="m-tabs"
+        className={cx("m-tabs", className)}
         role={hasPanel ? "tablist" : "group"}
       >
         {tabs.map((tab, index) => {
@@ -854,7 +1123,7 @@ export function ProgressSteps({
   steps,
 }: ProgressStepsProps): ReactElement {
   return (
-    <ol className="m-progress" aria-label="Progress">
+    <ol aria-label="Progress" className="m-progress">
       {steps.map((step, index) => (
         <li
           aria-current={index === current ? "step" : undefined}
@@ -870,6 +1139,209 @@ export function ProgressSteps({
       ))}
     </ol>
   );
+}
+
+export interface ProgressBarProps extends HTMLAttributes<HTMLDivElement> {
+  label: ReactNode;
+  max?: number;
+  value: number;
+  valueLabel?: ReactNode;
+}
+
+export function ProgressBar({
+  className,
+  label,
+  max = 100,
+  value,
+  valueLabel,
+  ...props
+}: ProgressBarProps): ReactElement {
+  const generatedId = useId();
+  const labelId = `m-progress-bar-${generatedId}`;
+  const safeMax = max > 0 ? max : 100;
+  const clamped = Math.min(Math.max(value, 0), safeMax);
+  const percentage = Math.round((clamped / safeMax) * 100);
+
+  return (
+    <div className={cx("m-progress-bar", className)} {...props}>
+      <div className="m-progress-bar__header">
+        <span className="m-progress-bar__label" id={labelId}>
+          {label}
+        </span>
+        <span className="m-progress-bar__value">
+          {valueLabel ?? `${percentage}%`}
+        </span>
+      </div>
+      <div
+        aria-labelledby={labelId}
+        aria-valuemax={safeMax}
+        aria-valuemin={0}
+        aria-valuenow={clamped}
+        className="m-progress-bar__track"
+        role="progressbar"
+      >
+        <div
+          className="m-progress-bar__fill"
+          style={{ width: `${percentage}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export type SkeletonProps = HTMLAttributes<HTMLSpanElement>;
+
+export function Skeleton({ className, ...props }: SkeletonProps): ReactElement {
+  return (
+    <span
+      aria-hidden="true"
+      className={cx("m-skeleton", className)}
+      {...props}
+    />
+  );
+}
+
+export type ThemePreference = "system" | "light" | "dark";
+
+const THEME_LABELS: Record<ThemePreference, string> = {
+  dark: "Dark",
+  light: "Light",
+  system: "System",
+};
+
+/**
+ * Applies a Morass color-mode preference to the target root element (`<html>`
+ * by default). `"system"` sets `data-m-theme="system"` so OS preference
+ * governs while remaining explicit in the DOM.
+ */
+export function applyThemePreference(
+  preference: ThemePreference,
+  target?: HTMLElement | null,
+): void {
+  const element =
+    target ??
+    (typeof document !== "undefined" ? document.documentElement : null);
+  if (!element) {
+    return;
+  }
+  element.dataset.mTheme = preference;
+}
+
+function readInitialPreference(
+  defaultPreference: ThemePreference,
+  storageKey?: string,
+): ThemePreference {
+  if (storageKey && typeof window !== "undefined") {
+    try {
+      const stored = window.localStorage?.getItem?.(storageKey);
+      if (stored === "light" || stored === "dark" || stored === "system") {
+        return stored;
+      }
+    } catch {
+      // Storage may be blocked in private/sandboxed contexts.
+    }
+  }
+  if (typeof document !== "undefined") {
+    const attr = document.documentElement.dataset.mTheme;
+    if (attr === "light" || attr === "dark" || attr === "system") {
+      return attr;
+    }
+  }
+  return defaultPreference;
+}
+
+export interface ThemeToggleProps {
+  "aria-label"?: string;
+  className?: string;
+  /**
+   * Fallback preference when neither storage nor `<html data-m-theme>` pins one.
+   * Defaults to `"system"`; pass `"light"` for light-first applications.
+   */
+  defaultPreference?: ThemePreference;
+  /** Selectable modes shown in the control. Defaults to `["light", "dark", "system"]`. */
+  modes?: readonly ThemePreference[];
+  onValueChange?: (preference: ThemePreference) => void;
+  /** Optional localStorage key used to persist user selection. */
+  storageKey?: string;
+  /** Optional target subtree element instead of `document.documentElement`. */
+  target?: HTMLElement | null;
+  value?: ThemePreference;
+}
+
+export function ThemeToggle({
+  "aria-label": ariaLabel = "Color theme",
+  className,
+  defaultPreference = "system",
+  modes = ["light", "dark", "system"],
+  onValueChange,
+  storageKey,
+  target,
+  value,
+}: ThemeToggleProps): ReactElement {
+  const [internal, setInternal] = useState<ThemePreference>(() =>
+    readInitialPreference(defaultPreference, storageKey),
+  );
+  const current = value ?? internal;
+
+  const handleChange = (next: ThemePreference) => {
+    if (value === undefined) {
+      setInternal(next);
+    }
+    applyThemePreference(next, target);
+    if (storageKey && typeof window !== "undefined") {
+      try {
+        window.localStorage?.setItem?.(storageKey, next);
+      } catch {
+        // Ignore storage errors; the live DOM update still succeeds.
+      }
+    }
+    onValueChange?.(next);
+  };
+
+  return (
+    <Tabs
+      aria-label={ariaLabel}
+      className={className}
+      mode="selection"
+      onValueChange={handleChange}
+      tabs={modes.map((mode) => ({ label: THEME_LABELS[mode], value: mode }))}
+      value={current}
+    />
+  );
+}
+
+const INERT_SKIP_TAGS = new Set(["SCRIPT", "STYLE", "LINK", "META"]);
+
+function isolateBackground(modalElement: HTMLElement): () => void {
+  const restoredInert: HTMLElement[] = [];
+  let branch: HTMLElement | null = modalElement;
+
+  while (branch && branch !== document.body && branch.parentElement) {
+    const parent: HTMLElement = branch.parentElement;
+    for (const sibling of Array.from(parent.children)) {
+      if (
+        sibling !== branch &&
+        sibling instanceof HTMLElement &&
+        !INERT_SKIP_TAGS.has(sibling.tagName) &&
+        !sibling.inert
+      ) {
+        sibling.inert = true;
+        restoredInert.push(sibling);
+      }
+    }
+    branch = parent;
+  }
+
+  const previousOverflow = document.body.style.overflow;
+  document.body.style.overflow = "hidden";
+
+  return () => {
+    for (const element of restoredInert) {
+      element.inert = false;
+      element.removeAttribute("inert");
+    }
+    document.body.style.overflow = previousOverflow;
+  };
 }
 
 export interface ModalProps {
@@ -888,12 +1360,10 @@ export function Modal({
   title,
 }: ModalProps): ReactElement | null {
   const titleId = `m-modal-title-${useId()}`;
+  const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
-  // Insertion effect, not passive: it flushes synchronously during commit,
-  // so a keydown can never land between paint and the ref refresh and call
-  // a stale onClose. (A passive effect flushes after paint; a render-phase
-  // write breaks under concurrent rendering.)
+
   useInsertionEffect(() => {
     onCloseRef.current = onClose;
   });
@@ -906,7 +1376,12 @@ export function Modal({
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
+    const restoreBackground = rootRef.current
+      ? isolateBackground(rootRef.current)
+      : undefined;
+
     panelRef.current?.focus();
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         onCloseRef.current();
@@ -946,6 +1421,7 @@ export function Modal({
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
+      restoreBackground?.();
       previous?.focus();
     };
   }, [open]);
@@ -955,7 +1431,7 @@ export function Modal({
   }
 
   return (
-    <div className="m-modal" role="presentation">
+    <div className="m-modal" ref={rootRef} role="presentation">
       <div className="m-modal__backdrop" onClick={onClose} />
       <section
         aria-labelledby={titleId}
