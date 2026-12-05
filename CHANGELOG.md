@@ -2,6 +2,10 @@
 
 All notable Morass changes should be recorded here before publishing a package version.
 
+## 0.10.1
+
+- **Focus & Browser Presence Subpath (`@effigy-analytics/morass/focus`) + `<FocusSprint />`:** Adds a pure TypeScript focus-session and browser-presence state machine (`startFocusSession`, `pauseFocusSession`, `resumeFocusSession`, `recordFocusVisibility`, `reconcileFocusPresence`, `getFocusSessionSnapshot`, `createFocusCompletionReceipt`, `buildTumbleTimeHref`, `parseTumbleTimeIntentSearch`) alongside the embeddable `<FocusSprint />` React primitive for maintenance rituals (`10m` / `15m` / `20m` presets, `auto-pause` vs `track-only` tab-visibility presence modes, tabular countdown, `document.title` sync, optional `storageKey` persistence, and TumbleTime deep-link handoff).
+
 ## 0.10.0
 
 - **Breaking — Design Families & Physics Token Architecture:** Replaces the additive `0.5`–`0.9` craft utilities, metallic fixtures (`Fixture`, `Plaque`, `Medallion`, `Rail`), and `MATERIAL_TREATMENTS` / `STUDIO_TREATMENTS` maps with four predesigned, full-physics **Design Families** (`mineral`, `carpenter`, `playbill`, `neo`) exported via `FAMILY_NAMES` and `families` (`themes` aliases `families.mineral`). Switching `data-m-family` transforms colors, corner geometry, border joinery, elevation, recessed CSS patterns, metric leader lines, and typography on the same component tree. All 8 built-in `(family × mode)` themes pass `validateTheme` at WCAG AA.

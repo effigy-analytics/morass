@@ -111,6 +111,9 @@ try {
     "dist/index.d.ts",
     "dist/morass.cjs",
     "dist/morass.js",
+    "dist/focus.cjs",
+    "dist/focus.d.ts",
+    "dist/focus.js",
     "dist/reminders.cjs",
     "dist/reminders.d.ts",
     "dist/reminders.js",
@@ -126,14 +129,16 @@ try {
     `
       import { createElement } from "react";
       import { renderToStaticMarkup } from "react-dom/server";
-      import { Button, FAMILY_NAMES, families, themes, validateTheme } from "@effigy-analytics/morass";
+      import { Button, FocusSprint, FAMILY_NAMES, families, themes, validateTheme } from "@effigy-analytics/morass";
+      import { buildTumbleTimeHref, startFocusSession } from "@effigy-analytics/morass/focus";
       import { formatRelativeDue } from "@effigy-analytics/morass/reminders";
       const html = renderToStaticMarkup(createElement(Button, null, "Ready"));
-      if (!html.includes("Ready") || !validateTheme(themes.light).ok) process.exit(1);
+      const sprintHtml = renderToStaticMarkup(createElement(FocusSprint, { title: "Check-in" }));
+      if (!html.includes("Ready") || !sprintHtml.includes("Check-in") || !validateTheme(themes.light).ok) process.exit(1);
       for (const name of FAMILY_NAMES) {
         if (!validateTheme(families[name].light).ok || !validateTheme(families[name].dark).ok) process.exit(1);
       }
-      if (typeof formatRelativeDue !== "function") process.exit(1);
+      if (typeof formatRelativeDue !== "function" || typeof startFocusSession !== "function" || !buildTumbleTimeHref({ minutes: 15 }).includes("minutes=15")) process.exit(1);
       if (!import.meta.resolve("@effigy-analytics/morass/styles.css").startsWith("file:")) process.exit(1);
     `,
   ]);
@@ -192,8 +197,9 @@ export const valid: boolean = validateTheme(themes.light).ok && validateTheme(fa
     "--eval",
     `
       const morass = require("@effigy-analytics/morass");
+      const focus = require("@effigy-analytics/morass/focus");
       const reminders = require("@effigy-analytics/morass/reminders");
-      if (typeof morass.Button !== "function" || typeof reminders.formatRelativeDue !== "function") process.exit(1);
+      if (typeof morass.Button !== "function" || typeof morass.FocusSprint !== "function" || typeof focus.startFocusSession !== "function" || typeof reminders.formatRelativeDue !== "function") process.exit(1);
       require.resolve("@effigy-analytics/morass/styles.css");
     `,
   ]);

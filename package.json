@@ -1,6 +1,6 @@
 {
   "name": "@effigy-analytics/morass",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Composable React UI primitives and WCAG-verified Design Families for durable product interfaces.",
   "type": "module",
   "license": "MIT",
@@ -36,6 +36,11 @@
       "types": "./dist/reminders.d.ts",
       "import": "./dist/reminders.js",
       "require": "./dist/reminders.cjs"
+    },
+    "./focus": {
+      "types": "./dist/focus.d.ts",
+      "import": "./dist/focus.js",
+      "require": "./dist/focus.cjs"
     },
     "./styles.css": "./dist/styles.css"
   },

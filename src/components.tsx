@@ -13,6 +13,27 @@ import type {
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from "react";
+import {
+  abandonFocusSession,
+  buildTumbleTimeHref,
+  completeFocusSession,
+  createFocusCompletionReceipt,
+  DEFAULT_AWAY_GRACE_MS,
+  DEFAULT_FOCUS_PRESETS_MINUTES,
+  DEFAULT_TUMBLETIME_BASE_URL,
+  formatFocusCountdown,
+  getFocusSessionSnapshot,
+  pauseFocusSession,
+  reconcileFocusPresence,
+  recordFocusInteraction,
+  recordFocusVisibility,
+  resumeFocusSession,
+  setFocusPresenceMode,
+  startFocusSession,
+  type FocusCompletionReceipt,
+  type FocusPresenceMode,
+  type FocusSession,
+} from "./focus.js";
 import { cx, toneClass, type Tone } from "./utils.js";
 
 const FOCUSABLE =
@@ -1453,5 +1474,492 @@ export function Modal({
         ) : null}
       </section>
     </div>
+  );
+}
+
+export interface FocusSprintProps extends Omit<
+  HTMLAttributes<HTMLElement>,
+  "title"
+> {
+  awayGraceMs?: number;
+  defaultMinutes?: number;
+  defaultPresenceMode?: FocusPresenceMode;
+  eyebrow?: ReactNode;
+  intent?: string;
+  onComplete?: (receipt: FocusCompletionReceipt) => void;
+  presetsMinutes?: readonly number[];
+  sourceApp?: string;
+  storageKey?: string;
+  subtitle?: ReactNode;
+  syncDocumentTitle?: boolean;
+  title?: ReactNode;
+  tumbleTimeBaseUrl?: string | null;
+}
+
+interface StoredFocusState {
+  activeSession?: FocusSession | null;
+  lastReceipt?: FocusCompletionReceipt | null;
+}
+
+function getSafeLocalStorage(): Storage | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(window, "localStorage");
+    if (descriptor?.get && !("value" in descriptor)) {
+      const storage = window.localStorage as Storage | undefined;
+      return storage && typeof storage.getItem === "function" ? storage : null;
+    }
+    const storage = window.localStorage as Storage | undefined;
+    return storage && typeof storage.getItem === "function" ? storage : null;
+  } catch {
+    return null;
+  }
+}
+
+function readStoredFocusState(storageKey?: string): StoredFocusState {
+  if (!storageKey) {
+    return {};
+  }
+  try {
+    const storage = getSafeLocalStorage();
+    const raw = storage?.getItem(storageKey);
+    if (!raw) {
+      return {};
+    }
+    const parsed = JSON.parse(raw) as StoredFocusState;
+    if (!parsed || typeof parsed !== "object") {
+      return {};
+    }
+    const active =
+      parsed.activeSession &&
+      typeof parsed.activeSession === "object" &&
+      typeof parsed.activeSession.id === "string" &&
+      typeof parsed.activeSession.startedAt === "number" &&
+      typeof parsed.activeSession.plannedDurationMs === "number" &&
+      (parsed.activeSession.status === "running" ||
+        parsed.activeSession.status === "paused")
+        ? parsed.activeSession
+        : null;
+    const receipt =
+      parsed.lastReceipt &&
+      typeof parsed.lastReceipt === "object" &&
+      typeof parsed.lastReceipt.id === "string" &&
+      typeof parsed.lastReceipt.completedAt === "number"
+        ? parsed.lastReceipt
+        : null;
+    return { activeSession: active, lastReceipt: receipt };
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredFocusState(
+  storageKey: string | undefined,
+  state: StoredFocusState,
+): void {
+  if (!storageKey) {
+    return;
+  }
+  try {
+    getSafeLocalStorage()?.setItem(storageKey, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota or sandbox restrictions.
+  }
+}
+
+function createFocusId(now: number): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `focus-${now.toString(36)}`;
+}
+
+export function FocusSprint({
+  awayGraceMs = DEFAULT_AWAY_GRACE_MS,
+  className,
+  defaultMinutes = 15,
+  defaultPresenceMode = "auto-pause",
+  eyebrow = "Focus sprint",
+  intent,
+  onComplete,
+  presetsMinutes = DEFAULT_FOCUS_PRESETS_MINUTES,
+  sourceApp,
+  storageKey,
+  subtitle,
+  syncDocumentTitle = true,
+  title = "Maintenance session",
+  tumbleTimeBaseUrl = DEFAULT_TUMBLETIME_BASE_URL,
+  ...props
+}: FocusSprintProps): ReactElement {
+  const headingId = `m-focus-sprint-${useId()}`;
+  const safePresets =
+    presetsMinutes.length > 0 ? presetsMinutes : DEFAULT_FOCUS_PRESETS_MINUTES;
+  const initialMinutes = safePresets.includes(defaultMinutes)
+    ? defaultMinutes
+    : (safePresets[0] ?? 15);
+
+  const [selectedMinutes, setSelectedMinutes] =
+    useState<number>(initialMinutes);
+  const [presenceMode, setPresenceMode] =
+    useState<FocusPresenceMode>(defaultPresenceMode);
+  const [session, setSession] = useState<FocusSession | null>(
+    () => readStoredFocusState(storageKey).activeSession ?? null,
+  );
+  const [lastReceipt, setLastReceipt] = useState<FocusCompletionReceipt | null>(
+    () => readStoredFocusState(storageKey).lastReceipt ?? null,
+  );
+  const [justCompleted, setJustCompleted] =
+    useState<FocusCompletionReceipt | null>(null);
+  const [now, setNow] = useState<number>(() => Date.now());
+
+  const onCompleteRef = useRef(onComplete);
+  useInsertionEffect(() => {
+    onCompleteRef.current = onComplete;
+  });
+
+  const resolvedIntent =
+    intent ?? (typeof title === "string" ? title : "Maintenance session");
+
+  useEffect(() => {
+    writeStoredFocusState(storageKey, {
+      activeSession: session,
+      lastReceipt,
+    });
+  }, [storageKey, session, lastReceipt]);
+
+  useEffect(() => {
+    if (!session) {
+      return undefined;
+    }
+    const tick = () => {
+      const timestamp = Date.now();
+      setNow(timestamp);
+      setSession((current) => {
+        if (!current) {
+          return null;
+        }
+        const reconciled = reconcileFocusPresence(current, timestamp);
+        const snap = getFocusSessionSnapshot(reconciled, timestamp);
+        if (snap.isReadyToComplete) {
+          const completed = completeFocusSession(reconciled, timestamp);
+          const receipt = createFocusCompletionReceipt(completed);
+          setLastReceipt(receipt);
+          setJustCompleted(receipt);
+          onCompleteRef.current?.(receipt);
+          return null;
+        }
+        return reconciled;
+      });
+    };
+    const intervalId = window.setInterval(tick, 1_000);
+    return () => window.clearInterval(intervalId);
+  }, [session]);
+
+  useEffect(() => {
+    if (!session || typeof document === "undefined") {
+      return undefined;
+    }
+    const handleVisibilityChange = () => {
+      const timestamp = Date.now();
+      const visible = document.visibilityState !== "hidden";
+      setNow(timestamp);
+      setSession((current) =>
+        current ? recordFocusVisibility(current, visible, timestamp) : null,
+      );
+    };
+    let lastInteraction = 0;
+    const handleInteraction = () => {
+      const timestamp = Date.now();
+      if (timestamp - lastInteraction < 5_000) {
+        return;
+      }
+      lastInteraction = timestamp;
+      setSession((current) =>
+        current ? recordFocusInteraction(current, timestamp) : null,
+      );
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("pointerdown", handleInteraction, {
+      passive: true,
+    });
+    window.addEventListener("keydown", handleInteraction);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("pointerdown", handleInteraction);
+      window.removeEventListener("keydown", handleInteraction);
+    };
+  }, [session]);
+
+  const baseTitleRef = useRef<string | null>(null);
+  const snapshot = session ? getFocusSessionSnapshot(session, now) : null;
+  const countdownText = snapshot
+    ? formatFocusCountdown(snapshot.remainingMs)
+    : null;
+
+  useEffect(() => {
+    if (!syncDocumentTitle || typeof document === "undefined") {
+      return undefined;
+    }
+    if (!session || !countdownText) {
+      if (baseTitleRef.current !== null) {
+        document.title = baseTitleRef.current;
+        baseTitleRef.current = null;
+      }
+      return undefined;
+    }
+    if (baseTitleRef.current === null) {
+      baseTitleRef.current = document.title;
+    }
+    const prefix =
+      session.status === "paused" ? `Paused (${countdownText})` : countdownText;
+    document.title = baseTitleRef.current
+      ? `${prefix} · ${baseTitleRef.current}`
+      : prefix;
+    return undefined;
+  }, [syncDocumentTitle, session, countdownText]);
+
+  useEffect(
+    () => () => {
+      if (baseTitleRef.current !== null && typeof document !== "undefined") {
+        document.title = baseTitleRef.current;
+        baseTitleRef.current = null;
+      }
+    },
+    [],
+  );
+
+  const handleStart = () => {
+    const timestamp = Date.now();
+    const initiallyVisible =
+      typeof document === "undefined"
+        ? true
+        : document.visibilityState !== "hidden";
+    setNow(timestamp);
+    setJustCompleted(null);
+    setSession(
+      startFocusSession({
+        id: createFocusId(timestamp),
+        intent: resolvedIntent,
+        sourceApp,
+        plannedDurationMs: selectedMinutes * 60_000,
+        presenceMode,
+        awayGraceMs,
+        startedAt: timestamp,
+        initiallyVisible,
+      }),
+    );
+  };
+
+  const handlePauseOrResume = () => {
+    const timestamp = Date.now();
+    setNow(timestamp);
+    setSession((current) => {
+      if (!current) {
+        return null;
+      }
+      return current.status === "paused"
+        ? resumeFocusSession(current, timestamp)
+        : pauseFocusSession(current, timestamp, "manual");
+    });
+  };
+
+  const handleFinishNow = () => {
+    if (!session) {
+      return;
+    }
+    const timestamp = Date.now();
+    const completed = completeFocusSession(session, timestamp);
+    const receipt = createFocusCompletionReceipt(completed);
+    setNow(timestamp);
+    setLastReceipt(receipt);
+    setJustCompleted(receipt);
+    setSession(null);
+    onCompleteRef.current?.(receipt);
+  };
+
+  const handleCancel = () => {
+    if (!session) {
+      return;
+    }
+    const timestamp = Date.now();
+    abandonFocusSession(session, timestamp);
+    setNow(timestamp);
+    setSession(null);
+  };
+
+  const handlePresenceModeToggle = () => {
+    const nextMode: FocusPresenceMode =
+      (session?.presenceMode ?? presenceMode) === "auto-pause"
+        ? "track-only"
+        : "auto-pause";
+    const timestamp = Date.now();
+    setPresenceMode(nextMode);
+    setNow(timestamp);
+    setSession((current) =>
+      current ? setFocusPresenceMode(current, nextMode, timestamp) : null,
+    );
+  };
+
+  const activePresenceMode = session?.presenceMode ?? presenceMode;
+  const tumbleHref = tumbleTimeBaseUrl
+    ? buildTumbleTimeHref({
+        baseUrl: tumbleTimeBaseUrl,
+        intent: resolvedIntent,
+        minutes: justCompleted
+          ? justCompleted.earnedMinutes
+          : session
+            ? Math.round(session.plannedDurationMs / 60_000)
+            : selectedMinutes,
+        sourceApp,
+      })
+    : null;
+
+  let presenceBadge: { label: string; tone: Tone } | null = null;
+  if (snapshot) {
+    if (snapshot.isPaused && snapshot.pauseReason === "away") {
+      presenceBadge = { label: "Paused while away", tone: "warning" };
+    } else if (snapshot.isPaused) {
+      presenceBadge = { label: "Paused", tone: "neutral" };
+    } else if (snapshot.isAway && snapshot.awayGraceRemainingMs !== null) {
+      presenceBadge = {
+        label: `Away · ${Math.ceil(snapshot.awayGraceRemainingMs / 1000)}s grace`,
+        tone: "warning",
+      };
+    } else if (snapshot.isAway) {
+      presenceBadge = { label: "Tab away", tone: "info" };
+    } else {
+      presenceBadge = {
+        label: `Present · ${snapshot.presencePercent}%`,
+        tone: "success",
+      };
+    }
+  }
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      className={cx(
+        "m-focus-sprint",
+        session && "m-focus-sprint--active",
+        className,
+      )}
+      {...props}
+    >
+      <div className="m-focus-sprint__top">
+        <div className="m-focus-sprint__identity">
+          {eyebrow ? (
+            <span className="m-focus-sprint__eyebrow">{eyebrow}</span>
+          ) : null}
+          <div className="m-focus-sprint__title-row">
+            <strong className="m-focus-sprint__title" id={headingId}>
+              {title}
+            </strong>
+            {presenceBadge ? (
+              <StatusPill tone={presenceBadge.tone}>
+                {presenceBadge.label}
+              </StatusPill>
+            ) : lastReceipt && !justCompleted ? (
+              <StatusPill tone="neutral">
+                {`Last: ${lastReceipt.earnedMinutes}m · ${lastReceipt.presencePercent}% present`}
+              </StatusPill>
+            ) : null}
+          </div>
+          {subtitle && !session ? (
+            <p className="m-focus-sprint__subtitle">{subtitle}</p>
+          ) : null}
+        </div>
+
+        {snapshot && session ? (
+          <div className="m-focus-sprint__live">
+            <span aria-live="off" className="m-focus-sprint__clock">
+              {countdownText}
+            </span>
+            <div className="m-focus-sprint__actions">
+              <Button onClick={handlePauseOrResume} variant="secondary">
+                {snapshot.isPaused ? "Resume" : "Pause"}
+              </Button>
+              <Button onClick={handleFinishNow} variant="primary">
+                Done
+              </Button>
+              <Button onClick={handleCancel} variant="ghost">
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="m-focus-sprint__controls">
+            <Tabs
+              aria-label="Focus sprint duration"
+              className="m-focus-sprint__presets"
+              mode="selection"
+              onValueChange={(val) => setSelectedMinutes(Number(val))}
+              tabs={safePresets.map((mins) => ({
+                label: `${mins}m`,
+                value: String(mins),
+              }))}
+              value={String(selectedMinutes)}
+            />
+            <Button
+              aria-pressed={activePresenceMode === "auto-pause"}
+              className="m-focus-sprint__mode"
+              onClick={handlePresenceModeToggle}
+              variant="ghost"
+            >
+              {activePresenceMode === "auto-pause"
+                ? "Auto-pause away"
+                : "Track presence"}
+            </Button>
+            <Button onClick={handleStart} variant="primary">
+              {`Start ${selectedMinutes}m`}
+            </Button>
+            {tumbleHref ? (
+              <ButtonLink
+                className="m-focus-sprint__external"
+                href={tumbleHref}
+                rel="noreferrer"
+                target="_blank"
+                variant="ghost"
+              >
+                TumbleTime ↗
+              </ButtonLink>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      {snapshot && session ? (
+        <div className="m-focus-sprint__progress">
+          <ProgressBar
+            label={`${Math.round(session.plannedDurationMs / 60_000)}m sprint · ${activePresenceMode === "auto-pause" ? "auto-pauses after 1m away" : "tracking browser presence"}`}
+            max={100}
+            value={Math.round(snapshot.progressRatio * 100)}
+            valueLabel={`${Math.floor(snapshot.activeElapsedMs / 60_000)}m of ${Math.round(session.plannedDurationMs / 60_000)}m`}
+          />
+        </div>
+      ) : null}
+
+      {justCompleted && !session ? (
+        <div className="m-focus-sprint__receipt" role="status">
+          <span>
+            {`Completed ${justCompleted.earnedMinutes}m sprint (${justCompleted.presencePercent}% on page).`}
+          </span>
+          {tumbleHref ? (
+            <a
+              className="m-focus-sprint__receipt-link"
+              href={tumbleHref}
+              rel="noreferrer"
+              target="_blank"
+            >
+              {`Credit +${justCompleted.earnedMinutes}m in TumbleTime ↗`}
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
   );
 }
