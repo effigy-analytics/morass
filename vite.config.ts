@@ -14,6 +14,7 @@ export default defineConfig({
       entry: {
         morass: resolve(currentDir, "src/bundle.ts"),
         reminders: resolve(currentDir, "src/reminders.ts"),
+        focus: resolve(currentDir, "src/focus.ts"),
       },
       name: "Morass",
       fileName: (format, entryName) =>

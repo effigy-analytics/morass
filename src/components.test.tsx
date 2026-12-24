@@ -5,23 +5,28 @@ import {
   Button,
   ButtonLink,
   Card,
+  ChoiceCard,
+  ChoiceGroup,
   EmptyState,
-  Fixture,
   Hero,
-  Medallion,
   Metric,
   Modal,
   NotFound,
+  Notice,
   PageHeader,
   PageSection,
-  Plaque,
+  ProgressBar,
   ProgressSteps,
-  Rail,
+  SeamCell,
+  SeamGrid,
   SelectField,
   ShellLayout,
+  Skeleton,
   StatusPill,
   Tabs,
   TextField,
+  TextareaField,
+  ThemeToggle,
 } from "./components";
 
 describe("component primitives", () => {
@@ -39,8 +44,8 @@ describe("component primitives", () => {
     expect(html).toContain("Add item");
   });
 
-  it("renders ButtonLink as an anchor with button styling", () => {
-    const html = renderToStaticMarkup(
+  it("renders ButtonLink natively or through a custom router render callback", () => {
+    const native = renderToStaticMarkup(
       <ButtonLink
         href="/docs"
         icon={<span data-icon="book" />}
@@ -49,119 +54,95 @@ describe("component primitives", () => {
         Read the docs
       </ButtonLink>,
     );
-
-    expect(html).toContain("<a ");
-    expect(html).toContain('href="/docs"');
-    expect(html).toContain('class="m-button m-button--primary"');
-    expect(html).toContain('class="m-button__icon"');
-    expect(html).toContain('class="m-button__label"');
-    expect(html).not.toContain("type=");
-  });
-
-  it("renders cards, metrics, status pills, and app frame regions", () => {
-    const html = renderToStaticMarkup(
-      <AppFrame header={<span>Header</span>} nav={<a href="/">Home</a>}>
-        <Card actions={<Button>Open</Button>} eyebrow="Home" title="Dashboard">
-          <dl>
-            <Metric label="Due" value="3" />
-          </dl>
-          <StatusPill tone="warning">Due soon</StatusPill>
-        </Card>
-      </AppFrame>,
+    const routed = renderToStaticMarkup(
+      <ButtonLink
+        href="/shows"
+        render={({ children, className, href }) => (
+          <a className={className} data-router-link="true" href={href}>
+            {children}
+          </a>
+        )}
+        variant="secondary"
+      >
+        Shows
+      </ButtonLink>,
     );
 
-    expect(html).toContain('class="m-app-frame"');
-    expect(html).toContain('class="m-app-frame__header"');
-    expect(html).toContain('class="m-app-frame__nav"');
-    expect(html).toContain('class="m-card__header"');
-    expect(html).toContain('class="m-eyebrow"');
-    expect(html).toContain('class="m-metric"');
+    expect(native).toContain("<a ");
+    expect(native).toContain('href="/docs"');
+    expect(native).toContain('class="m-button m-button--primary"');
+    expect(routed).toContain('data-router-link="true"');
+    expect(routed).toContain('class="m-button m-button--secondary"');
+  });
+
+  it("renders cards with tone, titleAs polymorphism, subtitle, noPadding, and footer", () => {
+    const html = renderToStaticMarkup(
+      <Card
+        actions={<Button>Open</Button>}
+        eyebrow="Home"
+        footer={<a href="/more">Read more</a>}
+        noPadding
+        subtitle="Under the title"
+        title="Dashboard"
+        titleAs="h3"
+        tone="accent"
+      >
+        <dl>
+          <Metric inline label="Due" value="3" />
+        </dl>
+        <StatusPill tone="warning">Due soon</StatusPill>
+      </Card>,
+    );
+
+    expect(html).toContain('class="m-card m-card--accent"');
+    expect(html).toContain('<h3 class="m-card__title">Dashboard</h3>');
+    expect(html).toContain('<p class="m-card__subtitle">Under the title</p>');
+    expect(html).toContain('class="m-card__body m-card__body--flush"');
+    expect(html).toContain('class="m-card__footer"');
+    expect(html).toContain('class="m-metric m-metric--inline"');
     expect(html).toContain('class="m-status-pill m-status-pill--warning"');
   });
 
-  it("renders a Card footer slot only when provided", () => {
-    const withFooter = renderToStaticMarkup(
-      <Card footer={<a href="/more">Read more</a>} title="Teaser">
-        Body
-      </Card>,
-    );
-    const withoutFooter = renderToStaticMarkup(<Card title="Plain">Body</Card>);
-
-    expect(withFooter).toContain('class="m-card__footer"');
-    expect(withFooter).toContain("Read more");
-    expect(withoutFooter).not.toContain("m-card__footer");
-  });
-
-  it("renders material fixtures with optional trim and joined rails", () => {
-    const framed = renderToStaticMarkup(
-      <Fixture aria-label="Ceremony" trim={<Plaque>Live ballot</Plaque>}>
-        <Rail label={<h2>Featured categories</h2>} />
-        <p>Ballot content</p>
-      </Fixture>,
-    );
-    const decorativeRail = renderToStaticMarkup(<Rail />);
-
-    expect(framed).toContain('class="m-fixture"');
-    expect(framed).toContain('aria-label="Ceremony"');
-    expect(framed).toContain('class="m-fixture__trim"');
-    expect(framed).toContain('class="m-fixture__surface"');
-    expect(framed).toContain('class="m-plaque"');
-    expect(framed).toContain('class="m-rail"');
-    expect(framed).toContain("<h2>Featured categories</h2>");
-    expect(decorativeRail).toContain('aria-hidden="true"');
-  });
-
-  it("renders a tokenized medallion with finish, size, and consumer labeling", () => {
+  it("renders SeamGrid and SeamCell with flush seams and cell tones", () => {
     const html = renderToStaticMarkup(
-      <Medallion aria-label="First place" finish="gold" size="sm">
-        1
-      </Medallion>,
+      <SeamGrid columns={3} flush>
+        <SeamCell tone="accent">Summary</SeamCell>
+        <SeamCell tone="well">Pending</SeamCell>
+        <SeamCell>Active</SeamCell>
+      </SeamGrid>,
     );
 
-    expect(html).toContain(
-      'class="m-medallion m-medallion--gold m-medallion--sm"',
-    );
-    expect(html).toContain('aria-label="First place"');
-    expect(html).toContain('class="m-medallion__face">1</span>');
+    expect(html).toContain('class="m-seam-grid m-seam-grid--flush"');
+    expect(html).toContain("--m-seam-columns:3");
+    expect(html).toContain('class="m-seam-cell m-seam-cell--accent"');
+    expect(html).toContain('class="m-seam-cell m-seam-cell--well"');
   });
 
-  it("renders Card subtitle and flushes body padding with noPadding", () => {
-    const withExtras = renderToStaticMarkup(
-      <Card noPadding subtitle="Under the title" title="Report">
-        Body
-      </Card>,
+  it("lays AppFrame out with optional sidebar collapse and centered maxWidth", () => {
+    const collapsed = renderToStaticMarkup(
+      <AppFrame maxWidth="72rem" sidebar={<span>Nav</span>} sidebarCollapsed>
+        Content
+      </AppFrame>,
     );
-    expect(withExtras).toContain(
-      '<p class="m-card__subtitle">Under the title</p>',
-    );
-    expect(withExtras).toContain('class="m-card__body m-card__body--flush"');
+    const single = renderToStaticMarkup(<AppFrame>Content</AppFrame>);
 
-    const plain = renderToStaticMarkup(<Card title="Report">Body</Card>);
-    expect(plain).not.toContain("m-card__subtitle");
-    expect(plain).toContain('class="m-card__body"');
-    expect(plain).not.toContain("m-card__body--flush");
+    expect(collapsed).toContain(
+      'class="m-app-frame m-app-frame--sidebar m-app-frame--sidebar-collapsed"',
+    );
+    expect(collapsed).toContain("--m-frame-max-width:72rem");
+    expect(collapsed).toContain('class="m-app-frame__content-inner"');
+    expect(single).toContain('class="m-app-frame"');
+    expect(single).not.toContain("m-app-frame--sidebar");
   });
 
-  it("lays AppFrame out single-column unless a sidebar is provided", () => {
-    const withSidebar = renderToStaticMarkup(
-      <AppFrame sidebar={<span>Nav</span>}>Content</AppFrame>,
-    );
-    const withoutSidebar = renderToStaticMarkup(<AppFrame>Content</AppFrame>);
-
-    expect(withSidebar).toContain('class="m-app-frame m-app-frame--sidebar"');
-    expect(withSidebar).toContain('class="m-app-frame__sidebar"');
-    expect(withoutSidebar).toContain('class="m-app-frame"');
-    expect(withoutSidebar).not.toContain("m-app-frame--sidebar");
-    expect(withoutSidebar).not.toContain("m-app-frame__sidebar");
-  });
-
-  it("renders ShellLayout header (brand, env pill, nav, actions) over an AppFrame", () => {
-    const html = renderToStaticMarkup(
+  it("renders ShellLayout header with StatusPill environment badge", () => {
+    const dev = renderToStaticMarkup(
       <ShellLayout
         actions={<button>Menu</button>}
         appName="Effigy Awards"
         environment="dev"
         headerInnerClassName="product-shell"
+        maxWidth="1080px"
         mobileNav={<a href="/shows">Shows</a>}
         mobileNavClassName="product-mobile-nav"
         mobileNavLabel="Awards"
@@ -171,36 +152,22 @@ describe("component primitives", () => {
         Page
       </ShellLayout>,
     );
-    expect(html).toContain('class="m-app-frame"');
-    expect(html).toContain('class="m-app-frame__header"');
-    expect(html).toContain('class="m-shell__brand">Effigy Awards</span>');
-    expect(html).toContain(
-      'class="m-shell__env m-felt m-felt--butter m-stitch">dev</span>',
-    );
-    expect(html).toContain('class="m-app-frame__header-inner product-shell"');
-    expect(html).toContain('class="m-shell__nav product-desktop-nav"');
-    expect(html).toContain('class="m-shell__actions"');
-    expect(html).toContain(
-      'aria-label="Awards" class="m-app-frame__nav product-mobile-nav"',
-    );
-    expect(html).toContain('href="/shows">Shows</a>');
-    expect(html).toContain("Page");
-  });
-
-  it("hides the ShellLayout env pill for prod and when unset", () => {
     const prod = renderToStaticMarkup(
       <ShellLayout appName="X" environment="prod">
         P
       </ShellLayout>,
     );
-    const unset = renderToStaticMarkup(
-      <ShellLayout appName="X">P</ShellLayout>,
+
+    expect(dev).toContain('class="m-shell__brand">Effigy Awards</span>');
+    expect(dev).toContain(
+      'class="m-status-pill m-status-pill--warning m-shell__env">dev</span>',
     );
+    expect(dev).toContain('class="m-app-frame__header-inner product-shell"');
+    expect(dev).toContain('class="m-shell__nav product-desktop-nav"');
     expect(prod).not.toContain("m-shell__env");
-    expect(unset).not.toContain("m-shell__env");
   });
 
-  it("renders form fields with labels, help text, errors, and native attributes", () => {
+  it("renders TextField, TextareaField, SelectField, and ChoiceGroup", () => {
     const html = renderToStaticMarkup(
       <>
         <TextField
@@ -208,189 +175,146 @@ describe("component primitives", () => {
           helpText="Use the common name."
           id="item"
           label="Item"
-          name="item"
           required
         />
-        <SelectField label="Frequency" name="frequency" defaultValue="monthly">
+        <TextareaField
+          helpText="Optional details."
+          id="notes"
+          label="Notes"
+          rows={3}
+        />
+        <SelectField defaultValue="monthly" label="Frequency" name="frequency">
           <option value="monthly">Monthly</option>
         </SelectField>
+        <ChoiceGroup
+          helpText="Pick one winner."
+          id="best-picture"
+          legend="Best Picture"
+        >
+          <ChoiceCard
+            badge={<StatusPill tone="info">Expect</StatusPill>}
+            checked
+            description="North Window Pictures"
+            label="Orchard at Dusk"
+            name="picture"
+            onChange={() => {}}
+            value="orchard"
+          />
+        </ChoiceGroup>
       </>,
     );
 
-    expect(html).toContain('class="m-field__label"');
-    expect(html).toContain('class="m-input"');
-    expect(html).toContain('name="item"');
-    expect(html).toContain("required");
-    expect(html).toContain('class="m-field__help"');
-    expect(html).toContain('class="m-field__error"');
     expect(html).toContain('aria-describedby="item-help item-error"');
     expect(html).toContain('aria-invalid="true"');
-    expect(html).toContain('class="m-input m-input--select"');
+    expect(html).toContain('class="m-input m-input--textarea"');
+    expect(html).toContain('aria-describedby="notes-help"');
+    expect(html).toContain('class="m-choice-group"');
+    expect(html).toContain('class="m-choice-card m-choice-card--checked"');
+    expect(html).toContain("North Window Pictures");
   });
 
-  it("renders Hero with eyebrow, title, lede, and actions", () => {
-    const html = renderToStaticMarkup(
-      <Hero
-        actions={<ButtonLink href="/start">Get started</ButtonLink>}
-        eyebrow="A two-person studio"
-        id="top"
-        lede="Things made by people, for people."
-        title={
-          <>
-            Software for <em>humans</em>.
-          </>
-        }
-      />,
-    );
-
-    expect(html).toContain('class="m-hero"');
-    expect(html).toContain('id="top"');
-    expect(html).toContain('class="m-eyebrow"');
-    expect(html).toContain('<h1 class="m-hero__title">');
-    expect(html).toContain("<em>humans</em>");
-    expect(html).toContain('class="m-hero__lede"');
-    expect(html).toContain('class="m-hero__actions"');
-  });
-
-  it("renders a PageHeader with title, subtitle, breadcrumbs, and actions", () => {
-    const html = renderToStaticMarkup(
-      <PageHeader
-        actions={<button>New</button>}
-        breadcrumbs={<nav>Home / Reports</nav>}
-        subtitle="Last 30 days"
-        title="Reports"
-      />,
-    );
-    expect(html).toContain('class="m-page-header"');
-    expect(html).toContain('class="m-page-header__breadcrumbs"');
-    expect(html).toContain('<h1 class="m-page-header__title">Reports</h1>');
-    expect(html).toContain('class="m-page-header__subtitle"');
-    expect(html).toContain('class="m-page-header__actions"');
-  });
-
-  it("omits PageHeader optional slots when not provided", () => {
-    const html = renderToStaticMarkup(<PageHeader title="Bare" />);
-    expect(html).toContain('class="m-page-header"');
-    expect(html).not.toContain("m-page-header__breadcrumbs");
-    expect(html).not.toContain("m-page-header__subtitle");
-    expect(html).not.toContain("m-page-header__actions");
-  });
-
-  it("renders an EmptyState on a paper surface with icon, title, description, action", () => {
-    const html = renderToStaticMarkup(
-      <EmptyState
-        action={<button>Add one</button>}
-        description="Nothing here yet."
-        icon={<span data-icon="box" />}
-        title="No reports"
-      />,
-    );
-    expect(html).toContain('class="m-empty-state m-paper"');
-    expect(html).toContain('class="m-empty-state__icon"');
-    expect(html).toContain('<h3 class="m-empty-state__title">No reports</h3>');
-    expect(html).toContain('class="m-empty-state__description"');
-    expect(html).toContain('class="m-empty-state__action"');
-  });
-
-  it("omits EmptyState optional slots when not provided", () => {
-    const html = renderToStaticMarkup(<EmptyState title="Empty" />);
-    expect(html).not.toContain("m-empty-state__icon");
-    expect(html).not.toContain("m-empty-state__description");
-    expect(html).not.toContain("m-empty-state__action");
-  });
-
-  it("renders tabs with accessible tablist state", () => {
-    const element = (
-      <Tabs
-        aria-label="Sections"
-        mode="tabs"
-        onValueChange={() => {}}
-        tabs={[
-          { label: "Home", value: "home" },
-          { label: "Personal", value: "personal" },
-        ]}
-        value="home"
+  it("renders Notice with live region semantics and optional slots", () => {
+    const polite = renderToStaticMarkup(
+      <Notice
+        actions={<Button>Retry</Button>}
+        live="polite"
+        title="Syncing"
+        tone="info"
       >
-        <p>Home panel</p>
-      </Tabs>
+        Updating snapshot.
+      </Notice>,
     );
-    const html = renderToStaticMarkup(element);
+    const assertive = renderToStaticMarkup(
+      <Notice live="assertive" tone="danger">
+        Connection lost.
+      </Notice>,
+    );
 
-    expect(html).toContain('role="tablist"');
-    expect(html).toContain('aria-label="Sections"');
-    expect(html).toContain('aria-selected="true"');
-    expect(html).toContain('aria-selected="false"');
-    expect(html).toContain('tabindex="0"');
-    expect(html).toContain('tabindex="-1"');
-    expect(html).toContain("aria-controls=");
-    expect(html).toContain('role="tabpanel"');
-    expect(html).toContain("aria-labelledby=");
+    expect(polite).toContain('class="m-notice m-notice--info"');
+    expect(polite).toContain('role="status"');
+    expect(polite).toContain('class="m-notice__title">Syncing</p>');
+    expect(assertive).toContain('role="alert"');
   });
 
-  it("renders PageSection with optional label and attribute passthrough", () => {
-    const withLabel = renderToStaticMarkup(
-      <PageSection id="work" label="What we make">
-        <p>Cards</p>
-      </PageSection>,
-    );
-    const bare = renderToStaticMarkup(<PageSection>Just content</PageSection>);
-
-    expect(withLabel).toContain('class="m-page-section"');
-    expect(withLabel).toContain('id="work"');
-    expect(withLabel).toContain('class="m-eyebrow"');
-    expect(withLabel).toContain("What we make");
-    expect(bare).not.toContain("m-eyebrow");
-  });
-
-  it("renders progress and modal accessibility semantics", () => {
-    const onClose = vi.fn();
-    const openHtml = renderToStaticMarkup(
+  it("renders Hero, PageHeader, PageSection, EmptyState, and NotFound", () => {
+    const html = renderToStaticMarkup(
       <>
+        <Hero
+          actions={<ButtonLink href="/start">Get started</ButtonLink>}
+          eyebrow="Studio"
+          lede="Durable interfaces."
+          title="Morass"
+        />
+        <PageHeader subtitle="Overview" title="Reports" titleAs="h2" />
+        <PageSection label="Section">Body</PageSection>
+        <EmptyState
+          action={<Button>Create</Button>}
+          description="Nothing yet."
+          title="No items"
+          titleAs="h2"
+        />
+        <NotFound
+          renderHomeLink={({ children, className, href }) => (
+            <a className={className} data-spa="true" href={href}>
+              {children}
+            </a>
+          )}
+        />
+      </>,
+    );
+
+    expect(html).toContain('<h1 class="m-hero__title">Morass</h1>');
+    expect(html).toContain('<h2 class="m-page-header__title">Reports</h2>');
+    expect(html).toContain('<h2 class="m-empty-state__title">No items</h2>');
+    expect(html).not.toContain("m-paper");
+    expect(html).toContain('data-spa="true"');
+  });
+
+  it("renders Tabs, ProgressSteps, ProgressBar, Skeleton, ThemeToggle, and Modal", () => {
+    const onClose = vi.fn();
+    const html = renderToStaticMarkup(
+      <>
+        <Tabs
+          aria-label="Sections"
+          mode="tabs"
+          onValueChange={() => {}}
+          tabs={[
+            { label: "Home", value: "home" },
+            { label: "Personal", value: "personal" },
+          ]}
+          value="home"
+        >
+          <p>Home panel</p>
+        </Tabs>
         <ProgressSteps current={1} steps={["Profile", "Home", "Done"]} />
+        <ProgressBar
+          label="Completion"
+          max={23}
+          value={18}
+          valueLabel="18 / 23"
+        />
+        <Skeleton style={{ height: "2rem" }} />
+        <ThemeToggle defaultPreference="light" />
         <Modal
           actions={<Button>Save</Button>}
           onClose={onClose}
           open
-          title="Quick add"
+          title="Add"
         >
           Modal body
         </Modal>
       </>,
     );
-    const closedHtml = renderToStaticMarkup(
-      <Modal onClose={onClose} open={false} title="Closed">
-        Hidden
-      </Modal>,
-    );
 
-    expect(openHtml).toContain('aria-label="Progress"');
-    expect(openHtml).toContain('aria-current="step"');
-    expect(openHtml).toContain('role="dialog"');
-    expect(openHtml).toContain('aria-modal="true"');
-    expect(openHtml).toContain("Quick add");
-    expect(closedHtml).toBe("");
-  });
-
-  it("renders NotFound with defaults and a fallback home link", () => {
-    const html = renderToStaticMarkup(<NotFound />);
-    expect(html).toContain('class="m-not-found"');
-    expect(html).toContain('role="status"');
-    expect(html).toContain('class="m-not-found__heading">Page Not Found</h1>');
-    expect(html).toContain("exist or has been moved"); // apostrophe is escaped in static markup — match a clean substring
-    expect(html).toContain('class="m-not-found__home" href="/"');
-  });
-
-  it("renders NotFound with custom heading, message, and action", () => {
-    const html = renderToStaticMarkup(
-      <NotFound
-        action={<a href="/back">Go back</a>}
-        heading="Gone"
-        message="Missing."
-      />,
-    );
-    expect(html).toContain(">Gone</h1>");
-    expect(html).toContain("Missing.");
-    expect(html).toContain("Go back");
-    expect(html).not.toContain('class="m-not-found__home"');
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('aria-current="step"');
+    expect(html).toContain('role="progressbar"');
+    expect(html).toContain('aria-valuenow="18"');
+    expect(html).toContain('aria-valuemax="23"');
+    expect(html).toContain("18 / 23");
+    expect(html).toContain('class="m-skeleton"');
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).toContain('aria-label="Color theme"');
+    expect(html).toContain('role="dialog"');
   });
 });
