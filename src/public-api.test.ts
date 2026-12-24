@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as focus from "./focus";
 import * as morass from "./index";
 import * as reminders from "./reminders";
 
@@ -9,39 +10,49 @@ describe("public runtime exports", () => {
       "Button",
       "ButtonLink",
       "Card",
+      "ChoiceCard",
+      "ChoiceGroup",
       "CopyField",
       "EmptyState",
-      "Fixture",
+      "FAMILY_NAMES",
+      "FocusSprint",
       "Hero",
-      "MATERIAL_TREATMENTS",
-      "Medallion",
       "Metric",
       "Modal",
       "NotFound",
+      "Notice",
       "PageHeader",
       "PageSection",
-      "Plaque",
+      "ProgressBar",
       "ProgressSteps",
       "REQUIRED_PAIRS",
-      "Rail",
-      "STUDIO_TREATMENTS",
+      "SeamCell",
+      "SeamGrid",
       "SelectField",
       "ShellLayout",
+      "Skeleton",
       "StatusPill",
       "Tabs",
       "TextField",
+      "TextareaField",
+      "ThemeToggle",
+      "applyThemePreference",
       "cx",
+      "families",
       "themes",
       "toneClass",
       "validateTheme",
     ]);
   });
 
-  it("keeps reminder helpers behind their subpath", () => {
+  it("keeps reminder and focus helpers behind their subpaths", () => {
     expect(Object.keys(reminders).sort()).toEqual([
       "formatRelativeDue",
       "getDueStateTone",
     ]);
     expect("formatRelativeDue" in morass).toBe(false);
+    expect("startFocusSession" in focus).toBe(true);
+    expect("buildTumbleTimeHref" in focus).toBe(true);
+    expect("startFocusSession" in morass).toBe(false);
   });
 });
