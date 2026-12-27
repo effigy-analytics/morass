@@ -16,6 +16,13 @@ if [ ! -d node_modules ]; then
   exit 0
 fi
 
+# git exports GIT_DIR and friends to hooks run from a linked worktree. Tests
+# that create temp repos must never act on this repository, so drop them.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars 2>/dev/null) 2>/dev/null || true
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX \
+  GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+
 start=$SECONDS
 status=0
 for script in "$@"; do
